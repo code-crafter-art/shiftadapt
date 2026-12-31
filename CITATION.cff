@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+title: "ShiftAdapt (GP-Dual-MAP): Online Test-Time Dynamics & Calibration Middleware for Frozen Robotics Models"
+message: "If you use ShiftAdapt in your robotics research or deployment stack, please cite this repository."
+type: software
+version: "1.0.0"
+license: MIT
+repository-code: "https://github.com/code-crafter-art/shiftadapt"
+url: "https://github.com/code-crafter-art/shiftadapt"
+authors:
+  - alias: "code-crafter-art"
+    name: "ShiftAdapt Authors"
+keywords:
+  - robotics
+  - test-time-adaptation
+  - vision-language-action
+  - world-models
+  - diffusion-policy
+  - action-chunking-transformer
+  - hand-eye-calibration
+  - sim-to-real
+  - lerobot
+  - pytorch
+abstract: >-
+  Single-file PyTorch test-time adaptation and calibration middleware for frozen robot policies
+  and world models (VLAs, Diffusion Policy, bimanual ACT, reactive RL, and planning world models).
+  Adapts online from raw proprioceptive transitions in ~1.96 ms on CPU using 24-336 Bytes of state
+  without retraining, fine-tuning, or modifying base model weights.

@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shiftadapt"
+version = "1.0.0"
+description = "Online test-time adaptation and calibration middleware for frozen VLAs, Diffusion Policies, ACT, RL, and World Models (~1.96 ms CPU, 24-336 Bytes)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+keywords = [
+    "robotics",
+    "embodied-ai",
+    "vla",
+    "vision-language-action",
+    "world-models",
+    "diffusion-policy",
+    "act",
+    "lerobot",
+    "aloha",
+    "so-100",
+    "test-time-adaptation",
+    "online-adaptation",
+    "sim-to-real",
+    "hand-eye-calibration",
+    "robot-calibration",
+    "ros2",
+    "mujoco",
+    "td-mpc2",
+    "pytorch",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Robotics",
+]
+dependencies = [
+    "torch>=2.0.0",
+    "numpy>=1.21.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/code-crafter-art/shiftadapt"
+Repository = "https://github.com/code-crafter-art/shiftadapt"
+Issues = "https://github.com/code-crafter-art/shiftadapt/issues"
+
+[tool.setuptools.packages.find]
+include = ["shiftadapt*"]

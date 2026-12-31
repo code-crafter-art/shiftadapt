@@ -1,0 +1,45 @@
+name: CPU Tests & Examples
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install CPU PyTorch & ShiftAdapt
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e .
+
+      - name: Run CLI self-check, unit tests (12), & automated robustness fuzzer (270+ robots)
+        run: |
+          python -m shiftadapt
+          python tests/test_adapter.py
+          python tests/test_robustness_fuzz.py
+
+      - name: Run CPU integration examples
+        run: |
+          python examples/plug_into_vla_pi05.py
+          python examples/plug_into_lerobot_vla.py
+          python examples/wrap_lerobot_policy.py
+          python examples/ros2_node_template.py --mock
+          python examples/plug_into_delayed_robot.py
+          python examples/preflight_check.py
+          python examples/quickstart_toy_arm.py
+          python examples/benchmark_latency.py
