@@ -141,7 +141,7 @@ a_eff = adapter.transport_action(a_t)             # 同步传给冻结 reward / 
 
 **二维工作包络相图（相对噪声 $\times$ 状态毛刺率，三维 `rot90 + 偏置` 跟踪误差削减率；注：状态毛刺率 $p$ 会污染约 $2p$ 的转移样本）：**
 
-| 相对噪声 $\backslash$ 状态毛刺率 | `0%` | `5%`（约 10% 转移） | `10%`（约 19% 转移） | `15%`（约 28% 转移） | `20%`（约 36% 转移） |
+| 相对噪声 / 状态毛刺率 | `0%` | `5%`（约 10% 转移） | `10%`（约 19% 转移） | `15%`（约 28% 转移） | `20%`（约 36% 转移） |
 |---|---:|---:|---:|---:|---:|
 | **`0%`** | `98.5%` | `98.6%` | `98.6%` | `96.1%` | `88.9%` |
 | **`5%`** | `97.0%` | `97.1%` | `97.3%` | `96.9%` | `74.4%` |
@@ -180,7 +180,7 @@ a_eff = adapter.transport_action(a_t)             # 同步传给冻结 reward / 
 | **Meta-World 较难未见 7 任务**（210 局，`48 字节`） | `66.67%` $\to$ **`71.43%`** | `17.86%` $\to$ **`42.86%`**（`+25.00 pp`） | `so3+毛刺 0%→52.4%` · `rot90 0%→47.6%`（`pick-place-wall 100%`、`push-wall 100%`） |
 | **Meta-World 核心 4 任务**（168 局，`48 字节`） | `100.0%` $\to$ **`100.0%`** | `34.72%` $\to$ **`51.39%`**（`+16.67 pp`） | `rot90 0%→58.3%` · `so3+毛刺 16.7%→58.3%` · `1.8× 100%→100%` |
 | **12-DOF 四足 RL**（`quadruped-run`，70 局，`624 字节`，自动 `pd, lag=1`） | `711.8` $\to$ `708.3` | 4 项重故障 `95.3` $\to$ **`356.9`** | `双腿反相 25→398.5` · `换腿+反相+磨损 41→389.5` · `换腿 27→348.1` *（GIF `35.2→494.9`）* · `磨损 288→292` |
-| **38-DOF 机械狗**（`dog-run`，非线性 `wm.next + pullback`，高自由度边界） | `51.5` $\to$ **`70.7`** | `10 对肌腱互换 9.6` $\to$ **`19.3`**（`2.0×`） | 线性 $R^2 = 0.1445 < 0.50$ 自动触发体检预警，高维纯力矩需配合非线性动力学模型 $F_0(s,a)$ |
+| **38-DOF 机械狗**（`dog-run`，非线性 `wm.next + pullback`，高自由度边界） | `51.5` $\to$ **`70.7`** | `10 对肌腱互换 9.6` $\to$ **`19.3`**（`2.0×`） | 线性 `R² = 0.1445 < 0.50` 自动触发体检预警，高维纯力矩需配合非线性动力学模型 $F_0(s,a)$ |
 
 #### 3. 真实 MuJoCo 物理极端传感器噪声与毛刺压测（Meta-World 3 任务，`rot90`，`30 mm` 毛刺）
 
@@ -220,14 +220,18 @@ a_eff = adapter.transport_action(a_t)             # 同步传给冻结 reward / 
 
 围绕任意冻结名义预测器 $F_0$（既可以是预训练神经世界模型，也可以是策略侧的线性名义运动学 $F_0(s, a) = s + B_0 a$），ShiftAdapt 将真实偏移拆解为**输入侧仿射动作传输** $(W, c) \in \mathbb{R}^{d_a \times d_a} \times \mathbb{R}^{d_a}$ 与**输出侧状态残差** $r_{\text{GP}}(s)$：
 
-$$F_{\text{real}}(s, a) \approx \Pi_{\mathcal{M}}\!\left(F_0(s, W a + c) + r_{\text{GP}}(s)\right)$$
+```math
+F_{\text{real}}(s, a) \approx \Pi_{\mathcal{M}}\left(F_0(s, W a + c) + r_{\text{GP}}(s)\right)
+```
 
 - **正向预测（规划世界模型，`predict`）：** 输出 $F_0(z, W a + c) + r_{\text{GP}}(z)$ 并无条件执行流形投影 `manifold_proj`（对 TD-MPC2 为分组非负 L1 单纯形归一化 `simnorm_proj`）。原权重全程不动，拔除即精确复原（`0.00%` 遗忘）。
 - **逆向拉回（无规划器策略，`act` / `pullback`）：** 在线辨识出 $(W, c)$ 后，采用 **Wishart 尺度不变阻尼逆**输出补偿动作，使硬件实际执行出 $W a_{\text{send}} + c \approx a_{\text{des}}$：
 
-$$a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\!\left(\frac{\|W\|_F^2}{\max(N, 1)},\; 10^{-6}\right)$$
+```math
+a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\left(\frac{\lVert W \rVert_F^2}{\max(N, 1)},\ 10^{-6}\right)
+```
 
-对正交变换 $W$，$\lambda = \|W\|_F^2 / N$ 精确等于 $d_a \times d_a$ 矩阵的 Wishart 估计方差 $d_a / N$（防止 12-DOF 四足在样本尚不足的早期反演发散翻车），同时在 `1e-4` 到 `1e+4` 任意物理量纲下保持**严格尺度不变**。
+对正交变换 $W$，$\lambda = \lVert W \rVert_F^2 / N$ 精确等于 $d_a \times d_a$ 矩阵的 Wishart 估计方差 $d_a / N$（防止 12-DOF 四足在样本尚不足的早期反演发散翻车），同时在 `1e-4` 到 `1e+4` 任意物理量纲下保持**严格尺度不变**。
 
 ### 2. 抗污离线标定与自动接口统一（`from_rollout`）
 
@@ -241,21 +245,38 @@ $$a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}
 
 将观测转移投影回动作空间 $\hat{a}^{\text{obs}}_i = B_0^+ \Delta s_i$，在 `float64` 下求解极小的 $(d_a + 1)\times(d_a + 1)$ 线性系统（$\Theta = [W, c]$，$\Theta_0 = [I, 0]$）：
 
-1. **50% 崩溃点中位数尺度 EM 岭回归：** 按动作量纲归一化，全部能量与残差尺度用抗污中位数初始化，每轮迭代更新
-   $$w_i = \frac{\|\hat{a}^{\text{obs}}_i\|_2^2}{\|\hat{a}^{\text{obs}}_i\|_2^2 + m_a} \cdot \frac{1}{1 + e_i / \sigma^2}, \qquad \lambda = \frac{d_a \sigma^2}{1 + \|\Theta - \Theta_0\|_F^2}$$
+1. **50% 崩溃点中位数尺度 EM 岭回归：** 按动作量纲归一化，全部能量与残差尺度用抗污中位数初始化，每轮迭代更新：
+
+   ```math
+   w_i = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + m_a} \cdot \frac{1}{1 + e_i / \sigma^2}, \qquad \lambda = \frac{d_a \sigma^2}{1 + \lVert \Theta - \Theta_0 \rVert_F^2}
+   ```
+
    经验贝叶斯岭正则自动把未激励方向收缩回 $I$，同时天然兼容磨损（`<1×`）与过增益（`1.5×–1.8×`）硬件，无需额外人工奇异值截断。
-2. **过增益不变宽带红降加权与零排序 Cauchy 对数尺度：** 记 $r_{\text{hi}} = \|\hat{a}^{\text{obs}}_i\|_2^2 / \max(\text{ref}, \operatorname{median}(\|\hat{a}^{\text{obs}}\|_2^2))$，权重与尺度估计为
-   $$w_{s,i} = \frac{\|\hat{a}^{\text{obs}}_i\|_2^2}{\|\hat{a}^{\text{obs}}_i\|_2^2 + \text{ref}} \cdot \frac{1}{1 + \left(r_{\text{hi}} / 4\right)^2}, \qquad \hat{\sigma}^2 = m_e \exp\!\left(\frac{\sum_i w_{s,i} \ln(1 + e_i / m_e)}{\sum_i w_{s,i}}\right)$$
-   其中 $m_e = \operatorname{median}(e)$。该尺度无需排序，同时消除停滞帧、保留 `1.8×` 合法过增益运动、以对数有界影响压制碰撞与毛刺离群帧，并充分利用全部 100% 样本。
+
+2. **过增益不变宽带红降加权与零排序 Cauchy 对数尺度：** 记 $m_e = \operatorname{median}(e)$ 与归一化输出幅值 $r_{\text{hi}}$，权重与尺度估计为：
+
+   ```math
+   r_{\text{hi}} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\max(\text{ref},\ \operatorname{median}(\lVert \hat{a}^{\text{obs}} \rVert_2^2))}, \qquad w_{s,i} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + \text{ref}} \cdot \frac{1}{1 + (r_{\text{hi}} / 4)^2}
+   ```
+
+   ```math
+   \hat{\sigma}^2 = m_e \exp\left(\frac{\sum_i w_{s,i} \ln(1 + e_i / m_e)}{\sum_i w_{s,i}}\right)
+   ```
+
+   该尺度无需排序，同时消除停滞帧、保留 `1.8×` 合法过增益运动、以对数有界影响压制碰撞与毛刺离群帧，并充分利用全部 100% 样本。
+
 3. **带死区底噪的双层 Schwarz BIC（$L = 9(d_a + 1)$，$q = d_a + 1$，$p = d_a(d_a + 1)$）：** 变点剪枝门控（$N \ge 2L$，局内突变时剪除陈旧样本）与零假设锁稳门控（正常机锁死精确 $(I, 0)$）统一使用精确有限样本高斯自由度修正 $n / (n - q)$ 与经验死区底噪 $\max(\hat{\sigma}^2, s_{\text{floor}})$：
-   $$(n_{\text{eff}}\, d_a)\,\ln\!\left(\frac{s_0}{s_1}\right) > 2 p \,\ln(n_{\text{eff}}\, d_a)$$
+
+   ```math
+   (n_{\text{eff}} d_a)\ln\left(\frac{s_0}{s_1}\right) > 2 p \ln(n_{\text{eff}} d_a)
+   ```
 
 ### 4. 世界模型侧适配：H 步尺度不变 Cauchy MAP + 异方差 `1 + K_RBF` 高斯过程
 
 当 $F_0$ 为可微神经世界模型（`TD-MPC2`、`DINO-WM`、`LeWM`）时：
 - **均值恒为 1 的线性近因精度** $\tau_i = \frac{2i}{N + 1}$（$\frac{1}{N}\sum \tau_i = 1$）在连续漂移下平滑偏向新样本，静态偏移下不损失有效样本数；
-- **H 步尺度不变 Cauchy MAP** 在收缩域 $\sigma_{\max}(W) \le 1, \|c\|_\infty \le 1$ 上最小化自归一化展开误差 + 重尾 Cauchy 先验 $\frac{d_a}{M}\ln(1 + \|W - I\|_F^2 + \|c\|_2^2)$；
-- **异方差 `1 + K_RBF` 高斯过程残差** 对 $r_i = z_{i+1} - F_0(z_i, W a_i + c)$ 采用数据自适应带宽 $\ell^2 = \overline{\|z_{i+1} - z_i\|_2^2}$ 与异方差对角噪声 $\tau_i^{-1}$，带 Cholesky 抖动兜底，单次预计算范数 GEMM 推理仅需 `~0.15 ms`，用于捕获质量、阻尼、重力等纯物理环境偏移。
+- **H 步尺度不变 Cauchy MAP** 在收缩域 $\sigma_{\max}(W) \le 1$、$\lVert c \rVert_\infty \le 1$ 上最小化自归一化展开误差 + 重尾 Cauchy 先验 $\frac{d_a}{M}\ln(1 + \lVert W - I \rVert_F^2 + \lVert c \rVert_2^2)$；
+- **异方差 `1 + K_RBF` 高斯过程残差** 对 $r_i = z_{i+1} - F_0(z_i, W a_i + c)$ 采用数据自适应带宽 $\ell^2 = \overline{\lVert z_{i+1} - z_i \rVert_2^2}$ 与异方差对角噪声 $\tau_i^{-1}$，带 Cholesky 抖动兜底，单次预计算范数 GEMM 推理仅需 `~0.15 ms`，用于捕获质量、阻尼、重力等纯物理环境偏移。
 
 ---
 
@@ -264,7 +285,7 @@ $$a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}
 - **哪些问题能修？** 腕部/手眼相机任意三维旋转、轴向反转、舵机零点滑移、跨关节耦合、电机磨损、`1.5×–1.8×` 过增益硬件、1 步总线延迟、循环周期抖动（`dt` 比率）、高比例传感器毛刺（工作包络覆盖至约 30% 噪声 × 15% 状态毛刺）与局内突发故障（配合规划世界模型还可处理质量、阻尼、重力与肌腱互换）。
 - **三脚架第三人称外部相机歪了能修吗？** 不能——此时本体转移仍满足名义运动学（$\Delta s - B_0 a \equiv 0$），纯外部视角偏移无法仅从状态-动作转移反推。
 - **无规划器策略遇上物体变重 2 倍？** `act()` / `pullback()` 只修正动作执行通道 `(W, c)`；纯环境物理突变需要规划世界模型（`predict()` + GP 残差）。
-- **线性运动学何时触顶？** 高维纯力矩/强非线性系统当线性 $R^2 < 0.50$（如 38-DOF `dog-run` $R^2 = 0.14$）时，体检命令会自动预警，此时应直接向 `update(F_0)` 传入可微非线性动力学模型 $F_0(s, a)$。跨任务 `.pt` 迁移要求同台机器人、相同动作量纲与坐标系。
+- **线性运动学何时触顶？** 高维纯力矩/强非线性系统当线性 `R² < 0.50`（如 38-DOF `dog-run` `R² = 0.14`）时，体检命令会自动预警，此时应直接向 `update(F_0)` 传入可微非线性动力学模型 $F_0(s, a)$。跨任务 `.pt` 迁移要求同台机器人、相同动作量纲与坐标系。
 
 ---
 

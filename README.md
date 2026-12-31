@@ -121,7 +121,7 @@ One frozen `628`-line file across all 6 robotics paradigms, 12-DOF locomotion, a
 |---|---|---:|---:|---:|---|
 | **Foundation VLA** | **$\pi_{0.5}$ (3.617B)** (`LIBERO-Long` + 3 Unseen Suites) | **48–96 Bytes** | **~1.80–2.47 ms** CPU | `90–100%` | 6-DOF `SE(3)` `0%` $\to$ **`83.3%`** · `A→B` `0%` $\to$ **`100.0%`** · Cross-Suite 48-Byte ZT `0%` $\to$ **`100.0%` (6/6)** |
 | **Diffusion Policy** | **Diffusion Policy (262.7M)** (`lerobot/diffusion_pusht`, raw pixels) | **24 Bytes** | **~1.96 ms** CPU | `80.0%` | 6-shift avg `20.0%` $\to$ **`73.3%`** (`A→B 80%`, `drift 70%`, `lag1+rot90 70%`, `compound+spikes 70%`) |
-| **Bimanual ACT** | **14-DOF ALOHA ACT (51.6M)** (`AlohaTransferCube`, 120 eps) | **336 Bytes** | **~4.6 ms** CPU | `50.0%` | 5-shift avg `2.0%` $\to$ **`38.0%`** (all 5 shifts $>0\%$: `0.65× wear 60%`, `offset 40%`, `spikes 40%`, `drift 10%`) |
+| **Bimanual ACT** | **14-DOF ALOHA ACT (51.6M)** (`AlohaTransferCube`, 120 eps) | **336 Bytes** | **~4.6 ms** CPU | `50.0%` | 5-shift avg `2.0%` $\to$ **`38.0%`** (all 5 shifts `>0%`: `0.65× wear 60%`, `offset 40%`, `spikes 40%`, `drift 10%`) |
 | **Reactive RL & Unseen Tasks** | **Frozen `TD-MPC2` Actor** (`Meta-World` Core + Unseen5 + Unseen7 + **MT80 Unseen12**) | **48 Bytes** | **~1.96 ms** CPU | `94–100%` | **MT80 Unseen12** `63.0%` $\to$ **`84.3%`** · Unseen5 `31.1%` $\to$ **`68.9%`** · Core `34.7%` $\to$ **`51.4%`** |
 | **12-DOF Quadruped** | **Frozen `TD-MPC2` Actor** (`quadruped-run`, no planner, 70 eps) | **624 Bytes** | **0.55 ms/step** | `708.3` | Hard 4-shift return `95.3` $\to$ **`356.9`** (`flip 25→398.5`, `swap+flip+wear 41→389.5`, `swap 27→348.1`) |
 | **Visual & Latent WMs** | **DINO-WM (62M)**, **LeWM (10.8M)**, **TD-MPC2 (5M / 48.8M)** | **24 Bytes**–6 KB | GPU CEM / `~29 ms` | `100.0%` | DINO-WM **`74.7%`** · LeWM **`89.3%`** · MW-14 **`89.1%`** *(parity `100%`)* · MyoSuite **`32.2%`** · DMC **`513.6`** |
@@ -141,7 +141,7 @@ Testing only fixed simulator benchmarks misses edge cases. `tests/test_robustnes
 
 **2D Operating Envelope (`Noise_rel × State_Spike_Rate`, 3D `rot90 + bias`, tracking error reduction; note `p` state spikes corrupt `~2p` transitions):**
 
-| Relative Noise $\backslash$ State Spike Rate | `0%` | `5%` (~10% trans.) | `10%` (~19% trans.) | `15%` (~28% trans.) | `20%` (~36% trans.) |
+| Relative Noise / State Spike Rate | `0%` | `5%` (~10% trans.) | `10%` (~19% trans.) | `15%` (~28% trans.) | `20%` (~36% trans.) |
 |---|---:|---:|---:|---:|---:|
 | **`0%`** | `98.5%` | `98.6%` | `98.6%` | `96.1%` | `88.9%` |
 | **`5%`** | `97.0%` | `97.1%` | `97.3%` | `96.9%` | `74.4%` |
@@ -220,14 +220,18 @@ Testing only fixed simulator benchmarks misses edge cases. `tests/test_robustnes
 
 Around any frozen nominal predictor $F_0$ (either a pretrained neural world model or a linear nominal kinematics model $F_0(s, a) = s + B_0 a$), ShiftAdapt factors real-world shifts into an **input-space affine action transport** $(W, c) \in \mathbb{R}^{d_a \times d_a} \times \mathbb{R}^{d_a}$ plus an **output-space state residual** $r_{\text{GP}}(s)$:
 
-$$F_{\text{real}}(s, a) \approx \Pi_{\mathcal{M}}\!\left(F_0(s, W a + c) + r_{\text{GP}}(s)\right)$$
+```math
+F_{\text{real}}(s, a) \approx \Pi_{\mathcal{M}}\left(F_0(s, W a + c) + r_{\text{GP}}(s)\right)
+```
 
 - **Forward mode (World Models — `predict`):** Evaluates $F_0(z, W a + c) + r_{\text{GP}}(z)$ and applies `manifold_proj` unconditionally (for TD-MPC2, `simnorm_proj` performs group-wise non-negative L1 simplex normalization). Base weights stay frozen (`0.00%` forgetting).
 - **Inverse mode (Policies — `act` / `pullback`):** Once $(W, c)$ is identified online, ShiftAdapt sends the **Wishart scale-invariant damped inverse** so the shifted robot executes $W a_{\text{send}} + c \approx a_{\text{des}}$:
 
-$$a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\!\left(\frac{\|W\|_F^2}{\max(N, 1)},\; 10^{-6}\right)$$
+```math
+a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\left(\frac{\lVert W \rVert_F^2}{\max(N, 1)},\ 10^{-6}\right)
+```
 
-Notice $\lambda = \|W\|_F^2 / N$ equals the Wishart matrix estimation variance $d_a / N$ for orthogonal $W$ (preventing early underdetermined inversions from destabilizing high-DOF robots like 12-DOF quadrupeds) while remaining **exact scale-invariant** across arbitrary action units (`1e-4` to `1e+4`).
+Notice $\lambda = \lVert W \rVert_F^2 / N$ equals the Wishart matrix estimation variance $d_a / N$ for orthogonal $W$ (preventing early underdetermined inversions from destabilizing high-DOF robots like 12-DOF quadrupeds) while remaining **exact scale-invariant** across arbitrary action units (`1e-4` to `1e+4`).
 
 ### 2. Robust Offline Interface Calibration (`from_rollout`)
 
@@ -241,21 +245,38 @@ All three control interfaces reduce to $\Delta s_t \approx B_0 u_t$ ($u_t = a_t$
 
 Observed transitions project into action space via $\hat{a}^{\text{obs}}_i = B_0^+ \Delta s_i$ and solve a tiny $(d_a + 1)\times(d_a + 1)$ system in `float64` ($\Theta = [W, c]$, $\Theta_0 = [I, 0]$):
 
-1. **50%-breakdown Motion-SNR Cauchy-EM ridge:** Normalizes by action scale, anchors energy via `median` (50% breakdown point instead of fragile `mean`), and iterates
-   $$w_i = \frac{\|\hat{a}^{\text{obs}}_i\|_2^2}{\|\hat{a}^{\text{obs}}_i\|_2^2 + m_a} \cdot \frac{1}{1 + e_i / \sigma^2}, \qquad \lambda = \frac{d_a \sigma^2}{1 + \|\Theta - \Theta_0\|_F^2}$$
+1. **50%-breakdown Motion-SNR Cauchy-EM ridge:** Normalizes by action scale, anchors energy via `median` (50% breakdown point instead of fragile `mean`), and iterates:
+
+   ```math
+   w_i = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + m_a} \cdot \frac{1}{1 + e_i / \sigma^2}, \qquad \lambda = \frac{d_a \sigma^2}{1 + \lVert \Theta - \Theta_0 \rVert_F^2}
+   ```
+
    Empirical-Bayes ridge automatically shrinks unexcited directions toward $I$ while cleanly tracking both wear (`<1×`) and over-gain (`1.5×–1.8×`) hardware—with no hard-coded singular-value cap.
-2. **Overgain-invariant redescending bandpass & Cauchy-log scale:** With $r_{\text{hi}} = \|\hat{a}^{\text{obs}}_i\|_2^2 / \max(\text{ref}, \operatorname{median}(\|\hat{a}^{\text{obs}}\|_2^2))$, each transition carries weight
-   $$w_{s,i} = \frac{\|\hat{a}^{\text{obs}}_i\|_2^2}{\|\hat{a}^{\text{obs}}_i\|_2^2 + \text{ref}} \cdot \frac{1}{1 + \left(r_{\text{hi}} / 4\right)^2}, \qquad \hat{\sigma}^2 = m_e \exp\!\left(\frac{\sum_i w_{s,i} \ln(1 + e_i / m_e)}{\sum_i w_{s,i}}\right)$$
-   where $m_e = \operatorname{median}(e)$. This simultaneously zeros out stalls, preserves `1.8×` over-gain motion, bounds contact/sensor outliers without sorting, and uses 100% of samples.
+
+2. **Overgain-invariant redescending bandpass & Cauchy-log scale:** With $m_e = \operatorname{median}(e)$ and normalized output energy $r_{\text{hi}}$, each transition carries weight and scale:
+
+   ```math
+   r_{\text{hi}} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\max(\text{ref},\ \operatorname{median}(\lVert \hat{a}^{\text{obs}} \rVert_2^2))}, \qquad w_{s,i} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + \text{ref}} \cdot \frac{1}{1 + (r_{\text{hi}} / 4)^2}
+   ```
+
+   ```math
+   \hat{\sigma}^2 = m_e \exp\left(\frac{\sum_i w_{s,i} \ln(1 + e_i / m_e)}{\sum_i w_{s,i}}\right)
+   ```
+
+   This simultaneously zeros out stalls, preserves `1.8×` over-gain motion, bounds contact/sensor outliers without sorting, and uses 100% of samples.
+
 3. **Dead-zone Dual Schwarz BIC ($L = 9(d_a + 1)$, $q = d_a + 1$, $p = d_a(d_a + 1)$):** Both the change-point gate ($N \ge 2L$, pruning stale history on mid-episode switches) and the null-hypothesis gate (locking exact $(I, 0)$ on healthy robots) apply the exact finite-sample Gauss correction $n / (n - q)$ and empirical dead-zone floor $\max(\hat{\sigma}^2, s_{\text{floor}})$:
-   $$(n_{\text{eff}}\, d_a)\,\ln\!\left(\frac{s_0}{s_1}\right) > 2 p \,\ln(n_{\text{eff}}\, d_a)$$
+
+   ```math
+   (n_{\text{eff}} d_a)\ln\left(\frac{s_0}{s_1}\right) > 2 p \ln(n_{\text{eff}} d_a)
+   ```
 
 ### 4. World-Model Adaptation: H-Step Cauchy MAP + Heteroscedastic `1 + K_RBF` GP
 
 When $F_0$ is a differentiable nonlinear world model (`TD-MPC2`, `DINO-WM`, `LeWM`):
 - **Unit-mean linear recency precision** $\tau_i = \frac{2i}{N + 1}$ ($\frac{1}{N}\sum \tau_i = 1$) tracks continuous drift without shrinking stationary effective sample size.
-- **Scale-invariant $H$-step Cauchy MAP** optimizes $(W, c)$ ($\sigma_{\max}(W) \le 1, \|c\|_\infty \le 1$) with heavy-tailed prior $\frac{d_a}{M}\ln(1 + \|W - I\|_F^2 + \|c\|_2^2)$.
-- **Composite `1 + K_RBF` GP residual** fits $r_i = z_{i+1} - F_0(z_i, W a_i + c)$ with data-driven bandwidth $\ell^2 = \overline{\|z_{i+1} - z_i\|_2^2}$, heteroscedastic noise $\tau_i^{-1}$, Cholesky jitter fallback, and `~0.15 ms` GEMM evaluation to capture pure physics shifts (mass, damping, gravity).
+- **Scale-invariant $H$-step Cauchy MAP** optimizes $(W, c)$ ($\sigma_{\max}(W) \le 1$, $\lVert c \rVert_\infty \le 1$) with heavy-tailed prior $\frac{d_a}{M}\ln(1 + \lVert W - I \rVert_F^2 + \lVert c \rVert_2^2)$.
+- **Composite `1 + K_RBF` GP residual** fits $r_i = z_{i+1} - F_0(z_i, W a_i + c)$ with data-driven bandwidth $\ell^2 = \overline{\lVert z_{i+1} - z_i \rVert_2^2}$, heteroscedastic noise $\tau_i^{-1}$, Cholesky jitter fallback, and `~0.15 ms` GEMM evaluation to capture pure physics shifts (mass, damping, gravity).
 
 ---
 
@@ -264,7 +285,7 @@ When $F_0$ is a differentiable nonlinear world model (`TD-MPC2`, `DINO-WM`, `LeW
 - **What can it fix?** Wrist/hand-eye rotations (arbitrary 3D $SO(3)$), axis flips, slipped joint encoders, cross-joint coupling, motor wear, `1.5×–1.8×` over-gain hardware, 1-step bus lag, variable control timing (`dt` ratio), sensor spikes (up to ~30% noise × 15% state spikes), and mid-episode fault switches (plus mass, damping, gravity, and tendon swaps when paired with a planning world model).
 - **Fixed third-person tripod camera moved?** Not observable from state-action transitions alone ($\Delta s - B_0 a \equiv 0$).
 - **2× heavier objects or changed gravity on a planner-free VLA?** `act()` / `pullback()` adapts the actuator channel `(W, c)` only; re-planning around pure environment physics shifts requires a planning world model (`predict()` + GP residual).
-- **When does linear kinematics hit its limit?** High-DOF pure-torque plants where linear $R^2 < 0.50$ (e.g., 38-DOF `dog-run` with $R^2 = 0.14$) automatically trigger a pre-flight warning and should pass a differentiable nonlinear dynamics model $F_0(s, a)$ into `update(F_0)` instead. Cross-task `.pt` transfer assumes the same robot, action units, and coordinate frame.
+- **When does linear kinematics hit its limit?** High-DOF pure-torque plants where linear `R² < 0.50` (e.g., 38-DOF `dog-run` with `R² = 0.14`) automatically trigger a pre-flight warning and should pass a differentiable nonlinear dynamics model $F_0(s, a)$ into `update(F_0)` instead. Cross-task `.pt` transfer assumes the same robot, action units, and coordinate frame.
 
 ---
 
