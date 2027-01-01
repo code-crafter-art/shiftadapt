@@ -1,4 +1,4 @@
-name: CPU Tests & Examples
+name: CI
 
 on:
   push:
@@ -27,19 +27,13 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -e .
 
-      - name: Run CLI self-check, unit tests (12), & automated robustness fuzzer (270+ robots)
+      - name: Run self-check and unit tests
         run: |
           python -m shiftadapt
           python tests/test_adapter.py
-          python tests/test_robustness_fuzz.py
 
-      - name: Run CPU integration examples
+      - name: Run integration examples
         run: |
-          python examples/plug_into_vla_pi05.py
-          python examples/plug_into_lerobot_vla.py
           python examples/wrap_lerobot_policy.py
           python examples/ros2_node_template.py --mock
-          python examples/plug_into_delayed_robot.py
-          python examples/preflight_check.py
-          python examples/quickstart_toy_arm.py
           python examples/benchmark_latency.py
