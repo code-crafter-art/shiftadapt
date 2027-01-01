@@ -39,12 +39,12 @@ Dependencies: `torch>=2.0`, `numpy>=1.21`.
 
 ```bash
 git clone https://github.com/code-crafter-art/shiftadapt.git && cd shiftadapt
-pip install -e .                         # or copy shiftadapt/adapter.py (628 lines) directly
+pip install -e .                         # or copy shiftadapt/adapter.py
 
-python -m shiftadapt                     # 2-second CPU self-check
-python -m shiftadapt clean_rollout.npz   # pre-flight mode, lag, R^2, cond(B0), and shadow dry-run
-python tests/test_adapter.py             # 12 unit & adversarial regression tests
-python tests/test_robustness_fuzz.py     # 270+ randomized robot fuzzer & 5x5 noise/spike phase map (~35s CPU)
+python -m shiftadapt                     # 2s CPU self-check
+python -m shiftadapt clean_rollout.npz   # pre-flight mode, lag, R^2, cond(B0)
+python tests/test_adapter.py             # 12 unit & adversarial tests
+python tests/test_robustness_fuzz.py     # 270+ robot fuzzer (~35s CPU)
 ```
 
 ### 1. Any Frozen Policy (VLA, Diffusion Policy, ALOHA ACT, SO-100, Reactive RL, Quadruped)
@@ -54,16 +54,16 @@ Calibrate nominal kinematics once from a single rollout using Cauchy-IRLS (robus
 ```python
 from shiftadapt import ShiftAdapter
 
-# 1. Calibrate once on one nominal rollout
-adapter = ShiftAdapter.from_rollout(states, actions, next_states)  # mode="absolute" for PushT-like targets
+# 1. Calibrate once on one nominal rollout (mode="absolute" for PushT)
+adapter = ShiftAdapter.from_rollout(states, actions, next_states)
 
-# 2. One line in your single-env receding-horizon control loop (NumPy or PyTorch, 1D or (H, d_a) chunks)
+# 2. One line in your single-env control loop (1D or (H, d_a) chunks)
 adapter.new_episode()
 for step in range(max_steps):
-    a_send = adapter.act(a_policy, state=s_t, dt=dt_ratio)  # dt_ratio = actual_dt / nominal_dt (optional)
+    a_send = adapter.act(a_policy, state=s_t, dt=dt_ratio)  # dt optional
     obs, *_ = env.step(a_send)
 
-# Optional: save 24–336 Bytes of (W, c) for 0-step transfer to unseen tasks on the same robot/frame
+# Optional: save 24–336 Bytes of (W, c) for 0-step cross-task transfer
 adapter.save_calibration("arm_calib.pt")
 new_adapter.load_calibration("arm_calib.pt")
 ```
@@ -76,16 +76,17 @@ new_adapter.load_calibration("arm_calib.pt")
 ```python
 from shiftadapt import ShiftAdapter, simnorm_proj
 
+# For 1-step visual WMs: manifold_proj=None, window_size=25, horizon=1
 adapter = ShiftAdapter(
     action_dim=wm.action_dim, device=device, window_size=500, horizon=3,
-    manifold_proj=lambda z: simnorm_proj(z, 8),   # None + window_size=25, horizon=1 for 1-step visual WMs
+    manifold_proj=lambda z: simnorm_proj(z, 8),
 )
 adapter.observe(z_t, a_t, z_next)
 if step % 5 == 0:
     adapter.update(wm.next)
 
-z_next_hat = adapter.predict(wm.next, z_t, a_t)   # wm.next stays frozen
-a_eff = adapter.transport_action(a_t)             # pass to frozen reward / Q heads
+z_next_hat = adapter.predict(wm.next, z_t, a_t)  # wm.next stays frozen
+a_eff = adapter.transport_action(a_t)            # pass to reward / Q heads
 ```
 
 **Integration templates:** [LeRobot Policy Wrapper](examples/wrap_lerobot_policy.py) · [ROS2 (`rclpy`) Node](examples/ros2_node_template.py) · [TD-MPC2](examples/plug_into_tdmpc2.py) · [DINO-WM / LeWM](examples/plug_into_dinowm.py) · [5-Interface Demo](examples/plug_into_lerobot_vla.py)
@@ -96,13 +97,13 @@ All 12 demos below show distinct robot morphologies and tasks with frozen base w
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_pi05_3B_3d_so3_compound.gif" width="100%" alt="Pi0.5 Kitchen 3D SO3"/><br/>
       <b>3.617B π₀.₅ VLA · LIBERO-Long Kitchen (48 Bytes)</b><br/>
       3D SO(3) + wear + bias + 2 mm noise + 5% spikes<br/>
       Frozen: <code>FAIL (520)</code> · ShiftAdapt: <b><code>SUCCESS (369)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/pusht_diffusion_263M_compound.gif" width="100%" alt="Diffusion Policy 263M PushT"/><br/>
       <b>262.7M Diffusion Policy · PushT (24 Bytes)</b><br/>
       53.7° rot + anisotropic wear + bias + noise + 5% spikes<br/>
@@ -110,13 +111,13 @@ All 12 demos below show distinct robot morphologies and tasks with frozen base w
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/aloha_act_14dof_bimanual.gif" width="100%" alt="ALOHA ACT 14-DOF Bimanual"/><br/>
       <b>51.6M 14-DOF ALOHA ACT · TransferCube (336 Bytes)</b><br/>
       Slipped encoder zero-point (±0.18 rad on 12 joints)<br/>
       Frozen: <code>FAIL (R=0/4)</code> · ShiftAdapt (2×6D): <b><code>SUCCESS (R=4/4)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/quadruped_12dof_leg_swap.gif" width="100%" alt="Quadruped 12-DOF Leg Swap"/><br/>
       <b>12-DOF Quadruped RL · DMControl (624 Bytes, No Planner)</b><br/>
       Front-Left ↔ Front-Right leg cable swap (auto <code>pd, lag=1</code>)<br/>
@@ -132,48 +133,48 @@ All 12 demos below show distinct robot morphologies and tasks with frozen base w
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_pi05_3B_6dof_se3.gif" width="100%" alt="Pi0.5 6-DOF SE3 Stove"/><br/>
       <b>3.6B π₀.₅ Full 6-DOF SE(3) · Stove + Moka (96 Bytes)</b><br/>
       Coupled pos + wrist · Frozen: <code>FAIL (520)</code> · ShiftAdapt: <b><code>SUCCESS (255)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_pi05_3B_drawer_rot90.gif" width="100%" alt="Pi0.5 Drawer Rot90"/><br/>
       <b>3.6B π₀.₅ · Open Drawer &amp; Bowl (ee_rot90, 48 Bytes)</b><br/>
       Frozen: <code>FAIL (520)</code> · ShiftAdapt: <b><code>SUCCESS (244)</code></b>
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_microwave_mug_ee_rot90.gif" width="100%" alt="SmolVLA Microwave Transfer"/><br/>
       <b>450M SmolVLA 0-Step ZT · Unseen Microwave (48 Bytes)</b><br/>
       Calibrated on drawer → 0 target steps · Frozen: <code>FAIL</code> · ShiftAdapt: <b><code>SUCCESS</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/rl_policy_3d_so3_48b.gif" width="100%" alt="Reactive RL Peg Insert"/><br/>
       <b>Reactive RL Policy · Meta-World Peg Insert (48 Bytes)</b><br/>
       No planner · 3D SO(3) + spikes · Frozen: <code>FAIL (R=6)</code> · ShiftAdapt: <b><code>OK (R=1241)</code></b>
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/mw_basketball_ee_rot90.gif" width="100%" alt="Meta-World Basketball"/><br/>
       <b>7-DOF Arm World Model · Basketball Dunk (80 Bytes)</b><br/>
       Frozen: <code>0.9</code> · 5M TTT: <code>6.8</code> · ShiftAdapt: <b><code>OK (1505.0)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/myo_key_turn_damping3x.gif" width="100%" alt="MyoSuite 39-Muscle Key Turn"/><br/>
       <b>39-Muscle Hand · MyoSuite Key Turn (3× Damping)</b><br/>
       Frozen: <code>-25.6</code> · 5M TTT: <code>-122.5</code> · ShiftAdapt: <b><code>OK (490.1)</code></b>
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/hard_humanoid_damping3x_gp.gif" width="100%" alt="Humanoid 21-DOF 3x Damping"/><br/>
       <b>21-DOF Humanoid World Model · DMControl (3× Damping)</b><br/>
       Frozen: <code>204.4</code> · 5M TTT: <code>324.1</code> · ShiftAdapt: <b><code>499.1</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/hard_walker_leg_swap.gif" width="100%" alt="Walker Leg Swap"/><br/>
       <b>Bipedal Walker · DMControl (Left ↔ Right Leg Swap)</b><br/>
       Frozen: <code>174.9</code> · 5M TTT: <code>75.1</code> · ShiftAdapt: <b><code>964.5</code></b>
@@ -284,32 +285,32 @@ Fixed simulator benchmarks miss edge cases. [`tests/test_robustness_fuzz.py`](te
 
 ### 1. Unified Physical Decomposition (Policies & World Models)
 
-Around any frozen nominal predictor $F_0$ (a pretrained neural world model or a linear nominal kinematics model $F_0(s, a) = s + B_0 a$ ), ShiftAdapt factors real-world shifts into an **input-space affine action transport** $(W, c) \in \mathbb{R}^{d_a \times d_a} \times \mathbb{R}^{d_a}$ plus an **output-space state residual** $r_{\text{GP}}(s)$ :
+Around any frozen nominal predictor $F_0$ (a pretrained neural world model or a linear nominal kinematics model $F_0(s, a) = s + B_0 a$), ShiftAdapt factors real-world shifts into an **input-space affine action transport** $(W, c) \in \mathbb{R}^{d_a \times d_a} \times \mathbb{R}^{d_a}$ plus an **output-space state residual** $r_{\text{GP}}(s)$:
 
 ```math
 F_{\text{real}}(s, a) \approx \Pi_{\mathcal{M}}\left(F_0(s, W a + c) + r_{\text{GP}}(s)\right)
 ```
 
 - **Forward mode (World Models — `predict`):** Evaluates $F_0(z, W a + c) + r_{\text{GP}}(z)$ and applies `manifold_proj` unconditionally (`simnorm_proj` performs group-wise non-negative L1 simplex normalization for TD-MPC2). Base weights stay frozen (`0.00%` forgetting).
-- **Inverse mode (Policies — `act` / `pullback`):** Once $(W, c)$ is identified online, ShiftAdapt sends the **Wishart scale-invariant damped inverse** so the shifted hardware executes $W a_{\text{send}} + c \approx a_{\text{des}}$ :
+- **Inverse mode (Policies — `act` / `pullback`):** Once $(W, c)$ is identified online, ShiftAdapt sends the **Wishart scale-invariant damped inverse** so the shifted hardware executes $W a_{\text{send}} + c \approx a_{\text{des}}$:
 
 ```math
 a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\left(\frac{\lVert W \rVert_F^2}{\max(N, 1)}, 10^{-6}\right)
 ```
 
-For orthogonal $W$ , $\lambda = \lVert W \rVert_F^2 / N$ equals the Wishart matrix estimation variance $d_a / N$ (preventing early underdetermined inversions from destabilizing high-DOF robots like 12-DOF quadrupeds) while remaining **exact scale-invariant** across arbitrary action units (`1e-4` to `1e+4`).
+For orthogonal $W$, $\lambda = \lVert W \rVert_F^2 / N$ equals the Wishart matrix estimation variance $d_a / N$ (preventing early underdetermined inversions from destabilizing high-DOF robots like 12-DOF quadrupeds) while remaining **exact scale-invariant** across arbitrary action units (`1e-4` to `1e+4`).
 
 ### 2. Robust Offline Interface Calibration (`from_rollout`)
 
-All three control interfaces reduce to $\Delta s_t \approx B_0 u_t$ , where $u_t = a_t$ for `delta`, $u_t = a_t - s_t$ for `absolute`, and first-order `pd` servos satisfy $\Delta q_t + \mathrm{diag}(b_{\text{pd}})(q_t - q_0) \approx \mathrm{diag}(b_{\text{pd}})(W u_{\text{send}} + c)$ :
+All three control interfaces reduce to $\Delta s_t \approx B_0 u_t$, where $u_t = a_t$ for `delta`, $u_t = a_t - s_t$ for `absolute`, and first-order `pd` servos satisfy $\Delta q_t + \mathrm{diag}(b_{\text{pd}})(q_t - q_0) \approx \mathrm{diag}(b_{\text{pd}})(W u_{\text{send}} + c)$:
 
-- **4-iteration Cauchy-IRLS calibration (`_fit_ols` & `from_pd_rollout`):** Nominal $B_0$ and diagonal PD servo gains $b_{\text{pd}} \in [0.05, 1.5]$ (initialized with physics-enveloped clamping $|\Delta q| \le 1.5|q_{\text{cmd}} - q|$ ) remain accurate even when the calibration rollout contains 15% `10×` spikes and 25% wall stalls.
-- **Interleaved 80/20 validation + Geman-McClure bounded $R^2$ :** Evaluates held-out folds (`t % 5 == 2`) across every trajectory phase to select `delta` vs `pd`/`absolute` and `0–2` step bus lag.
-- **Empirical Q3 (`0.75`) dead-zone variance floor (`nominal_var`):** Measures real unmodeled contact/sensor variance on the nominal rollout to anchor the online BIC dead-zone floor $s_{\text{floor}}$ .
+- **4-iteration Cauchy-IRLS calibration (`_fit_ols` & `from_pd_rollout`):** Nominal $B_0$ and diagonal PD servo gains $b_{\text{pd}} \in [0.05, 1.5]$ (initialized with physics-enveloped clamping $|\Delta q| \le 1.5|q_{\text{cmd}} - q|$) remain accurate even when the calibration rollout contains 15% `10×` spikes and 25% wall stalls.
+- **Interleaved 80/20 validation + Geman-McClure bounded $R^2$:** Evaluates held-out folds (`t % 5 == 2`) across every trajectory phase to select `delta` vs `pd`/`absolute` and `0–2` step bus lag.
+- **Empirical Q3 (`0.75`) dead-zone variance floor (`nominal_var`):** Measures real unmodeled contact/sensor variance on the nominal rollout to anchor the online BIC dead-zone floor $s_{\text{floor}}$.
 
 ### 3. Online Policy Solver (`float64` Motion-SNR EM-IRLS + Cauchy-Log Dual BIC)
 
-Observed transitions project into action space via $\hat{a}^{\text{obs}}_i = B_0^+ \Delta s_i$ and solve a tiny $(d_a + 1)\times(d_a + 1)$ system in `float64` with $\Theta = [W, c]$ and $\Theta_0 = [I, 0]$ .
+Observed transitions project into action space via $\hat{a}^{\text{obs}}_i = B_0^+ \Delta s_i$ and solve a tiny $(d_a + 1)\times(d_a + 1)$ system in `float64` with $\Theta = [W, c]$ and $\Theta_0 = [I, 0]$.
 
 #### 3.1 50%-Breakdown Motion-SNR Cauchy-EM Ridge
 
@@ -323,7 +324,7 @@ Empirical-Bayes ridge shrinks unexcited directions toward $I$ while cleanly trac
 
 #### 3.2 Overgain-Invariant Redescending Bandpass & Cauchy-Log Scale
 
-With $m_e = \mathrm{median}(e)$ and normalized output energy $r_{\text{hi}}$ , each transition carries weight and scale:
+With $m_e = \mathrm{median}(e)$ and normalized output energy $r_{\text{hi}}$, each transition carries weight and scale:
 
 ```math
 r_{\text{hi}} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\max(\text{ref}, \mathrm{median}(\lVert \hat{a}^{\text{obs}} \rVert_2^2))}, \qquad w_{s,i} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + \text{ref}} \cdot \frac{1}{1 + (r_{\text{hi}} / 4)^2}
@@ -337,7 +338,7 @@ This zeros out stalls, preserves `1.8×` over-gain motion, bounds contact/sensor
 
 #### 3.3 Dead-Zone Dual Schwarz BIC
 
-With window unit $L = 9(d_a + 1)$ , $q = d_a + 1$ , and $p = d_a(d_a + 1)$ , both the change-point gate ( $N \ge 2L$ , pruning stale history on mid-episode switches) and the null-hypothesis gate (locking exact $(I, 0)$ on healthy robots) apply the finite-sample Gauss correction $n / (n - q)$ and dead-zone floor $\max(\hat{\sigma}^2, s_{\text{floor}})$ :
+With window unit $L = 9(d_a + 1)$, $q = d_a + 1$, and $p = d_a(d_a + 1)$, both the change-point gate ($N \ge 2L$, pruning stale history on mid-episode switches) and the null-hypothesis gate (locking exact $(I, 0)$ on healthy robots) apply the finite-sample Gauss correction $n / (n - q)$ and dead-zone floor $\max(\hat{\sigma}^2, s_{\text{floor}})$:
 
 ```math
 (n_{\text{eff}} d_a)\ln\left(\frac{s_0}{s_1}\right) > 2 p \ln(n_{\text{eff}} d_a)
@@ -348,13 +349,13 @@ With window unit $L = 9(d_a + 1)$ , $q = d_a + 1$ , and $p = d_a(d_a + 1)$ , bot
 When $F_0$ is a differentiable nonlinear world model (`TD-MPC2`, `DINO-WM`, `LeWM`):
 
 - **Unit-mean linear recency precision:** $\tau_i = \frac{2i}{N + 1}$ with $\frac{1}{N}\sum \tau_i = 1$ tracks continuous drift without shrinking stationary effective sample size.
-- **Scale-invariant $H$ -step Cauchy MAP:** Optimizes $(W, c)$ on $\sigma_{\max}(W) \le 1$ and $\lVert c \rVert_\infty \le 1$ with heavy-tailed prior $\frac{d_a}{M}\ln(1 + \lVert W - I \rVert_F^2 + \lVert c \rVert_2^2)$ .
-- **Composite `1 + K_RBF` GP residual:** Fits $r_i = z_{i+1} - F_0(z_i, W a_i + c)$ with data-driven bandwidth $\ell^2 = \overline{\lVert z_{i+1} - z_i \rVert_2^2}$ , heteroscedastic noise $\tau_i^{-1}$ , Cholesky jitter fallback, and `~0.15 ms` GEMM evaluation to capture pure physics shifts (mass, damping, gravity).
+- **Scale-invariant H-step Cauchy MAP:** Optimizes $(W, c)$ on $\sigma_{\max}(W) \le 1$ and $\lVert c \rVert_\infty \le 1$ with heavy-tailed prior $\frac{d_a}{M}\ln(1 + \lVert W - I \rVert_F^2 + \lVert c \rVert_2^2)$.
+- **Composite `1 + K_RBF` GP residual:** Fits $r_i = z_{i+1} - F_0(z_i, W a_i + c)$ with data-driven bandwidth $\ell^2 = \overline{\lVert z_{i+1} - z_i \rVert_2^2}$, heteroscedastic noise $\tau_i^{-1}$, Cholesky jitter fallback, and `~0.15 ms` GEMM evaluation to capture pure physics shifts (mass, damping, gravity).
 
 ## FAQ
 
 - **What can it fix?** Wrist/hand-eye rotations (arbitrary 3D `SO(3)`), axis flips, slipped joint encoders, cross-joint coupling, motor wear, `1.5×–1.8×` over-gain hardware, 1-step bus lag, variable control timing (`dt` ratio), sensor spikes (up to ~30% noise × 15% state spikes), and mid-episode fault switches (plus mass, damping, gravity, and tendon swaps with a planning world model).
-- **Fixed third-person tripod camera moved?** Not observable from state-action transitions alone ( $\Delta s - B_0 a \equiv 0$ ).
+- **Fixed third-person tripod camera moved?** Not observable from state-action transitions alone ($\Delta s - B_0 a \equiv 0$).
 - **2× heavier objects or changed gravity on a planner-free VLA?** `act()` / `pullback()` adapts the actuator channel `(W, c)` only; re-planning around pure environment physics shifts requires a planning world model (`predict()` + GP residual).
 - **When does linear kinematics hit its limit?** High-DOF pure-torque plants where linear `R² < 0.50` (e.g., 38-DOF `dog-run` with `R² = 0.14`) trigger a pre-flight warning and should pass a differentiable nonlinear dynamics model $F_0(s, a)$ into `update(F_0)` instead. Cross-task `.pt` transfer assumes the same robot, action units, and coordinate frame.
 

@@ -39,12 +39,12 @@
 
 ```bash
 git clone https://github.com/code-crafter-art/shiftadapt.git && cd shiftadapt
-pip install -e .                         # 或直接把 shiftadapt/adapter.py（628 行）拷进工程
+pip install -e .                         # 或直接拷贝 shiftadapt/adapter.py
 
 python -m shiftadapt                     # 2 秒 CPU 自检
-python -m shiftadapt clean_rollout.npz   # 上机前体检（模式 / 延迟 / R^2 / 条件数 / 空载检验）
-python tests/test_adapter.py             # 12 项单元与对抗回归测试
-python tests/test_robustness_fuzz.py     # 270+ 随机机器人 Fuzz 与 5x5 噪声毛刺相图（约 35 秒 CPU）
+python -m shiftadapt clean_rollout.npz   # 上机前体检（模式/延迟/R^2/条件数）
+python tests/test_adapter.py             # 12 项单元与对抗测试
+python tests/test_robustness_fuzz.py     # 270+ 随机机器人 Fuzz（约 35s）
 ```
 
 ### 1. 接入任意冻结策略（VLA、Diffusion Policy、ALOHA ACT、SO-100、反应式 RL、四足）
@@ -54,16 +54,16 @@ python tests/test_robustness_fuzz.py     # 270+ 随机机器人 Fuzz 与 5x5 噪
 ```python
 from shiftadapt import ShiftAdapter
 
-# 1. 用一条正常轨迹标定一次
-adapter = ShiftAdapter.from_rollout(states, actions, next_states)  # PushT 类绝对目标可传 mode="absolute"
+# 1. 用一条正常轨迹标定一次（PushT 类绝对目标可传 mode="absolute"）
+adapter = ShiftAdapter.from_rollout(states, actions, next_states)
 
-# 2. 单环境滚动时域控制循环里只加一行（原生兼容 NumPy / PyTorch，单步或 (H, d_a) 动作块均可）
+# 2. 单环境控制循环加一行（兼容 NumPy/PyTorch，单步或 (H, d_a) 动作块）
 adapter.new_episode()
 for step in range(max_steps):
-    a_send = adapter.act(a_policy, state=s_t, dt=dt_ratio)  # dt_ratio = 实际步长 / 名义步长（可选）
+    a_send = adapter.act(a_policy, state=s_t, dt=dt_ratio)  # dt 可选
     obs, *_ = env.step(a_send)
 
-# 可选：导出 24–336 字节 (W, c) 标定参数，0 步迁移到同台机器人的全新任务
+# 可选：保存 24–336 字节 (W, c)，0 步迁移至同机器人新任务
 adapter.save_calibration("arm_calib.pt")
 new_adapter.load_calibration("arm_calib.pt")
 ```
@@ -76,16 +76,17 @@ new_adapter.load_calibration("arm_calib.pt")
 ```python
 from shiftadapt import ShiftAdapter, simnorm_proj
 
+# 单步视觉世界模型设 manifold_proj=None, window_size=25, horizon=1
 adapter = ShiftAdapter(
     action_dim=wm.action_dim, device=device, window_size=500, horizon=3,
-    manifold_proj=lambda z: simnorm_proj(z, 8),   # 单步视觉世界模型设 None, window_size=25, horizon=1
+    manifold_proj=lambda z: simnorm_proj(z, 8),
 )
 adapter.observe(z_t, a_t, z_next)
 if step % 5 == 0:
     adapter.update(wm.next)
 
-z_next_hat = adapter.predict(wm.next, z_t, a_t)   # wm.next 全程冻结
-a_eff = adapter.transport_action(a_t)             # 同步传给冻结 reward / Q 头
+z_next_hat = adapter.predict(wm.next, z_t, a_t)  # wm.next 全程冻结
+a_eff = adapter.transport_action(a_t)            # 传给冻结 reward / Q 头
 ```
 
 **生态现成模板：** [LeRobot 策略包装器](examples/wrap_lerobot_policy.py) · [ROS2 (`rclpy`) 节点](examples/ros2_node_template.py) · [TD-MPC2](examples/plug_into_tdmpc2.py) · [DINO-WM / LeWM](examples/plug_into_dinowm.py) · [5 接口示例](examples/plug_into_lerobot_vla.py)
@@ -96,13 +97,13 @@ a_eff = adapter.transport_action(a_t)             # 同步传给冻结 reward / 
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_pi05_3B_3d_so3_compound.gif" width="100%" alt="Pi0.5 厨房三维偏移"/><br/>
       <b>3.617B π₀.₅ VLA · LIBERO-Long 厨房（48 字节）</b><br/>
       三维 SO(3) + 磨损 + 偏置 + 2 mm 噪声 + 5% 毛刺<br/>
       原模型：<code>FAIL (520)</code> · 加插件：<b><code>SUCCESS (369)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/pusht_diffusion_263M_compound.gif" width="100%" alt="Diffusion Policy 263M 推块"/><br/>
       <b>262.7M Diffusion Policy · PushT（24 字节）</b><br/>
       53.7° 旋转 + 各向异性磨损 + 偏置 + 噪声 + 5% 毛刺<br/>
@@ -110,13 +111,13 @@ a_eff = adapter.transport_action(a_t)             # 同步传给冻结 reward / 
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/aloha_act_14dof_bimanual.gif" width="100%" alt="ALOHA ACT 14-DOF 双臂交接"/><br/>
       <b>51.6M 14-DOF ALOHA ACT · 双臂交接（336 字节）</b><br/>
       双臂 12 关节编码器零点滑移（±0.18 rad）<br/>
       原模型：<code>FAIL (R=0/4)</code> · 加插件（2×6D）：<b><code>SUCCESS (R=4/4)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/quadruped_12dof_leg_swap.gif" width="100%" alt="12-DOF 四足前腿互换"/><br/>
       <b>12-DOF 四足 RL · DMControl（624 字节，无规划器）</b><br/>
       前左 ↔ 前右腿线束互换（自动识别 <code>pd, lag=1</code>）<br/>
@@ -132,48 +133,48 @@ a_eff = adapter.transport_action(a_t)             # 同步传给冻结 reward / 
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_pi05_3B_6dof_se3.gif" width="100%" alt="Pi0.5 6-DOF SE3 灶台"/><br/>
       <b>3.6B π₀.₅ 全 6-DOF SE(3) · 灶台摩卡壶（96 字节）</b><br/>
       平移+腕部耦合 · 原模型：<code>FAIL (520)</code> · 加插件：<b><code>SUCCESS (255)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_pi05_3B_drawer_rot90.gif" width="100%" alt="Pi0.5 抽屉旋转90"/><br/>
       <b>3.6B π₀.₅ · 开抽屉放碗（ee_rot90，48 字节）</b><br/>
       原模型：<code>FAIL (520)</code> · 加插件：<b><code>SUCCESS (244)</code></b>
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/libero_microwave_mug_ee_rot90.gif" width="100%" alt="SmolVLA 微波炉迁移"/><br/>
       <b>450M SmolVLA 0 步迁移 · 未见微波炉（48 字节）</b><br/>
       抽屉标定 → 0 步迁移 · 原模型：<code>FAIL</code> · 加插件：<b><code>SUCCESS</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/rl_policy_3d_so3_48b.gif" width="100%" alt="反应式 RL 插木钉"/><br/>
       <b>反应式 RL · Meta-World 侧插木钉（48 字节）</b><br/>
       无世界模型 · 三维 SO(3) + 毛刺 · 原策略：<code>FAIL (R=6)</code> · 加插件：<b><code>OK (R=1241)</code></b>
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/mw_basketball_ee_rot90.gif" width="100%" alt="Meta-World 扣篮"/><br/>
       <b>7-DOF 机械臂世界模型 · 扣篮（80 字节）</b><br/>
       原模型：<code>0.9</code> · 5M TTT：<code>6.8</code> · 加插件：<b><code>OK (1505.0)</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/myo_key_turn_damping3x.gif" width="100%" alt="MyoSuite 39 肌拧钥匙"/><br/>
       <b>39 肌仿生人手 · MyoSuite 拧钥匙（3× 阻尼）</b><br/>
       原模型：<code>-25.6</code> · 5M TTT：<code>-122.5</code> · 加插件：<b><code>OK (490.1)</code></b>
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/hard_humanoid_damping3x_gp.gif" width="100%" alt="21-DOF 人形机器人 3x 阻尼"/><br/>
       <b>21-DOF 人形机器人世界模型 · DMControl（3× 阻尼）</b><br/>
       原模型：<code>204.4</code> · 5M TTT：<code>324.1</code> · 加插件：<b><code>499.1</code></b>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" align="center" valign="top">
       <img src="assets/hard_walker_leg_swap.gif" width="100%" alt="双足步行器左右腿互换"/><br/>
       <b>双足步行器 · DMControl（左右腿互换）</b><br/>
       原模型：<code>174.9</code> · 5M TTT：<code>75.1</code> · 加插件：<b><code>964.5</code></b>
