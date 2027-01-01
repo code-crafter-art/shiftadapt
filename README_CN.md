@@ -228,14 +228,14 @@ F_{\text{real}}(s, a) \approx \Pi_{\mathcal{M}}\left(F_0(s, W a + c) + r_{\text{
 - **逆向拉回（无规划器策略，`act` / `pullback`）：** 在线辨识出 $(W, c)$ 后，采用 **Wishart 尺度不变阻尼逆**输出补偿动作，使硬件实际执行出 $W a_{\text{send}} + c \approx a_{\text{des}}$：
 
 ```math
-a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\left(\frac{\lVert W \rVert_F^2}{\max(N, 1)},\ 10^{-6}\right)
+a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\left(\frac{\lVert W \rVert_F^2}{\max(N, 1)}, 10^{-6}\right)
 ```
 
 对正交变换 $W$，$\lambda = \lVert W \rVert_F^2 / N$ 精确等于 $d_a \times d_a$ 矩阵的 Wishart 估计方差 $d_a / N$（防止 12-DOF 四足在样本尚不足的早期反演发散翻车），同时在 `1e-4` 到 `1e+4` 任意物理量纲下保持**严格尺度不变**。
 
 ### 2. 抗污离线标定与自动接口统一（`from_rollout`）
 
-三类常见控制栈在物理上统一归约为 $\Delta s_t \approx B_0 u_t$（增量 $u_t = a_t$、绝对目标 $u_t = a_t - s_t$、一阶 PD 舵机 $\Delta q_t + \operatorname{diag}(b_{\text{pd}})(q_t - q_0) \approx \operatorname{diag}(b_{\text{pd}})(W u_{\text{send}} + c)$）：
+三类常见控制栈在物理上统一归约为 $\Delta s_t \approx B_0 u_t$（增量 $u_t = a_t$、绝对目标 $u_t = a_t - s_t$、一阶 PD 舵机 $\Delta q_t + \mathrm{diag}(b_{\text{pd}})(q_t - q_0) \approx \mathrm{diag}(b_{\text{pd}})(W u_{\text{send}} + c)$）：
 
 - **4 轮 Cauchy-IRLS 抗污标定（`_fit_ols` 与 `from_pd_rollout`）：** 拟合名义雅可比 $B_0$ 与对角 PD 增益 $b_{\text{pd}} \in [0.05, 1.5]$（先做物理包络限幅 $|\Delta q| \le 1.5|q_{\text{cmd}} - q|$），即便标定轨迹含 15% 十倍毛刺与 25% 顶撞停滞也能精确复原。
 - **交错 80/20 验证 + Geman-McClure 有界 $R^2$：** 按全轨迹均匀抽样留出折（`t % 5 == 2`）评估泛化拟合度（避免双臂末端静置尾部破坏切分），自动判定 `delta` / `pd` / `absolute` 与 `0–2` 步总线延迟。
@@ -253,10 +253,10 @@ a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} 
 
    经验贝叶斯岭正则自动把未激励方向收缩回 $I$，同时天然兼容磨损（`<1×`）与过增益（`1.5×–1.8×`）硬件，无需额外人工奇异值截断。
 
-2. **过增益不变宽带红降加权与零排序 Cauchy 对数尺度：** 记 $m_e = \operatorname{median}(e)$ 与归一化输出幅值 $r_{\text{hi}}$，权重与尺度估计为：
+2. **过增益不变宽带红降加权与零排序 Cauchy 对数尺度：** 记 $m_e = \mathrm{median}(e)$ 与归一化输出幅值 $r_{\text{hi}}$，权重与尺度估计为：
 
    ```math
-   r_{\text{hi}} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\max(\text{ref},\ \operatorname{median}(\lVert \hat{a}^{\text{obs}} \rVert_2^2))}, \qquad w_{s,i} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + \text{ref}} \cdot \frac{1}{1 + (r_{\text{hi}} / 4)^2}
+   r_{\text{hi}} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\max(\text{ref}, \mathrm{median}(\lVert \hat{a}^{\text{obs}} \rVert_2^2))}, \qquad w_{s,i} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + \text{ref}} \cdot \frac{1}{1 + (r_{\text{hi}} / 4)^2}
    ```
 
    ```math

@@ -228,14 +228,14 @@ F_{\text{real}}(s, a) \approx \Pi_{\mathcal{M}}\left(F_0(s, W a + c) + r_{\text{
 - **Inverse mode (Policies — `act` / `pullback`):** Once $(W, c)$ is identified online, ShiftAdapt sends the **Wishart scale-invariant damped inverse** so the shifted robot executes $W a_{\text{send}} + c \approx a_{\text{des}}$:
 
 ```math
-a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\left(\frac{\lVert W \rVert_F^2}{\max(N, 1)},\ 10^{-6}\right)
+a_{\text{send}} = \left(W^\top W + \lambda I\right)^{-1} W^\top (a_{\text{des}} - c), \qquad \lambda = \max\left(\frac{\lVert W \rVert_F^2}{\max(N, 1)}, 10^{-6}\right)
 ```
 
 Notice $\lambda = \lVert W \rVert_F^2 / N$ equals the Wishart matrix estimation variance $d_a / N$ for orthogonal $W$ (preventing early underdetermined inversions from destabilizing high-DOF robots like 12-DOF quadrupeds) while remaining **exact scale-invariant** across arbitrary action units (`1e-4` to `1e+4`).
 
 ### 2. Robust Offline Interface Calibration (`from_rollout`)
 
-All three control interfaces reduce to $\Delta s_t \approx B_0 u_t$ ($u_t = a_t$ for `delta`, $u_t = a_t - s_t$ for `absolute`, and $\Delta q_t + \operatorname{diag}(b_{\text{pd}})(q_t - q_0) \approx \operatorname{diag}(b_{\text{pd}})(W u_{\text{send}} + c)$ for 1st-order `pd` position servos):
+All three control interfaces reduce to $\Delta s_t \approx B_0 u_t$ ($u_t = a_t$ for `delta`, $u_t = a_t - s_t$ for `absolute`, and $\Delta q_t + \mathrm{diag}(b_{\text{pd}})(q_t - q_0) \approx \mathrm{diag}(b_{\text{pd}})(W u_{\text{send}} + c)$ for 1st-order `pd` position servos):
 
 - **4-iteration Cauchy-IRLS calibration (`_fit_ols` & `from_pd_rollout`):** Nominal $B_0$ and diagonal PD servo gains $b_{\text{pd}} \in [0.05, 1.5]$ (initialized with physics-enveloped clamping $|\Delta q| \le 1.5|q_{\text{cmd}} - q|$) remain accurate even when the calibration rollout contains 15% `10×` spikes and 25% wall stalls.
 - **Interleaved 80/20 validation + Geman-McClure bounded $R^2$:** Evaluates held-out folds (`t % 5 == 2`) across every trajectory phase (safe on non-stationary rollouts with idle/parked tails) to choose `delta` vs `pd`/`absolute` and `0–2` step bus lag.
@@ -253,10 +253,10 @@ Observed transitions project into action space via $\hat{a}^{\text{obs}}_i = B_0
 
    Empirical-Bayes ridge automatically shrinks unexcited directions toward $I$ while cleanly tracking both wear (`<1×`) and over-gain (`1.5×–1.8×`) hardware—with no hard-coded singular-value cap.
 
-2. **Overgain-invariant redescending bandpass & Cauchy-log scale:** With $m_e = \operatorname{median}(e)$ and normalized output energy $r_{\text{hi}}$, each transition carries weight and scale:
+2. **Overgain-invariant redescending bandpass & Cauchy-log scale:** With $m_e = \mathrm{median}(e)$ and normalized output energy $r_{\text{hi}}$, each transition carries weight and scale:
 
    ```math
-   r_{\text{hi}} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\max(\text{ref},\ \operatorname{median}(\lVert \hat{a}^{\text{obs}} \rVert_2^2))}, \qquad w_{s,i} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + \text{ref}} \cdot \frac{1}{1 + (r_{\text{hi}} / 4)^2}
+   r_{\text{hi}} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\max(\text{ref}, \mathrm{median}(\lVert \hat{a}^{\text{obs}} \rVert_2^2))}, \qquad w_{s,i} = \frac{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2}{\lVert \hat{a}^{\text{obs}}_i \rVert_2^2 + \text{ref}} \cdot \frac{1}{1 + (r_{\text{hi}} / 4)^2}
    ```
 
    ```math
